@@ -34,6 +34,58 @@ app = modal.App("photo3d-reconviagen-test")
 jobs_volume = modal.Volume.from_name("photo3d-jobs", create_if_missing=False)
 models_volume = modal.Volume.from_name("reconviagen-models", create_if_missing=True)
 
+
+def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
+    """Pick n conditioning frames by farthest-point sampling on the job's own
+    solved COLMAP camera centers (sfm/sparse/0_txt/images.txt, already on the
+    volume for every job that ran the COLMAP pipeline) instead of evenly-
+    spaced-in-time linspace: if the capture orbit speed varied, temporal
+    spacing clusters in azimuth and leaves angular gaps — and the generative
+    model invents whatever the conditioning views don't cover. Falls back to
+    the old linspace selection when no solve exists.
+
+    Returns (selected_paths, mode) with mode in {"pose_fps", "linspace"}."""
+    import numpy as np
+
+    def _linspace():
+        idx = np.linspace(0, len(paths) - 1, min(n, len(paths))).round().astype(int)
+        return [paths[i] for i in sorted(set(idx))], "linspace"
+
+    txt = job_dir / "sfm" / "sparse" / "0_txt" / "images.txt"
+    if not txt.exists():
+        return _linspace()
+    by_name = {p.name: p for p in paths}
+    names, centers = [], []
+    for line in txt.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        f = line.split()
+        # Image lines have exactly 10 fields ending in the filename; points
+        # lines have 3*N fields (never 10) and empty lines have 0.
+        if len(f) != 10 or f[9] not in by_name:
+            continue
+        qw, qx, qy, qz = (float(x) for x in f[1:5])
+        t = np.array([float(f[5]), float(f[6]), float(f[7])])
+        R = np.array([
+            [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
+            [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
+            [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
+        ])
+        names.append(f[9])
+        centers.append(-R.T @ t)  # camera center in world coords
+    if len(centers) < min(n, len(paths)):
+        return _linspace()
+    c = np.stack(centers)
+    # Deterministic farthest-point sampling: seed with the camera farthest
+    # from the rig centroid, then greedily maximize min-distance coverage.
+    sel = [int(np.argmax(np.linalg.norm(c - c.mean(0), axis=1)))]
+    d = np.linalg.norm(c - c[sel[0]], axis=1)
+    while len(sel) < min(n, len(c)):
+        i = int(np.argmax(d))
+        sel.append(i)
+        d = np.minimum(d, np.linalg.norm(c - c[i], axis=1))
+    return sorted((by_name[names[i]] for i in sel), key=lambda p: p.name), "pose_fps"
+
 # Pinned 2026-07-10 via `git ls-remote https://github.com/GAP-LAB-CUHK-SZ/ReconViaGen.git HEAD`
 RECONVIAGEN_COMMIT = "f6720923260927333e22761fa722144d214733d9"
 
@@ -107,8 +159,7 @@ def run_reconviagen_test(job_id: str, n_frames: int, seed: int,
     job_dir = Path("/data/jobs") / job_id
     frames_dir = job_dir / "selected_frames" / "normalized"
     paths = sorted(p for p in frames_dir.iterdir() if p.suffix.lower() == ".jpg")
-    idx = np.linspace(0, len(paths) - 1, min(n_frames, len(paths))).round().astype(int)
-    paths = [paths[i] for i in sorted(set(idx))]
+    paths, frame_selection = select_frames_pose_aware(job_dir, paths, n_frames)
     images = [Image.open(p).convert("RGB") for p in paths]
 
     t0 = time.time()
@@ -164,6 +215,8 @@ def run_reconviagen_test(job_id: str, n_frames: int, seed: int,
 
     return {
         "job_id": job_id, "n_frames": len(paths),
+        "frame_selection": frame_selection,
+        "frames": [p.name for p in paths],
         "load_s": round(load_s, 1), "run_s": round(run_s, 1),
         "peak_vram_gb": round(peak_vram_gb, 2),
         "tris": len(tm.faces), "verts": len(tm.vertices),

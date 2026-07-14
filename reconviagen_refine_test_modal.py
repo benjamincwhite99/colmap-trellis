@@ -41,6 +41,50 @@ models_volume = modal.Volume.from_name("reconviagen-models", create_if_missing=T
 
 RECONVIAGEN_COMMIT = "f6720923260927333e22761fa722144d214733d9"  # see reconviagen_test_modal.py
 
+
+def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
+    """Deliberate copy of reconviagen_test_modal.py's helper (same standalone-
+    copies pattern as the rest of this repo — Modal serializes each driver
+    module independently). See that file for the rationale: FPS on solved
+    COLMAP camera centers beats evenly-spaced-in-time selection whenever the
+    orbit speed varied; falls back to linspace when no solve exists."""
+    import numpy as np
+
+    def _linspace():
+        idx = np.linspace(0, len(paths) - 1, min(n, len(paths))).round().astype(int)
+        return [paths[i] for i in sorted(set(idx))], "linspace"
+
+    txt = job_dir / "sfm" / "sparse" / "0_txt" / "images.txt"
+    if not txt.exists():
+        return _linspace()
+    by_name = {p.name: p for p in paths}
+    names, centers = [], []
+    for line in txt.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        f = line.split()
+        if len(f) != 10 or f[9] not in by_name:
+            continue
+        qw, qx, qy, qz = (float(x) for x in f[1:5])
+        t = np.array([float(f[5]), float(f[6]), float(f[7])])
+        R = np.array([
+            [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
+            [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
+            [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
+        ])
+        names.append(f[9])
+        centers.append(-R.T @ t)
+    if len(centers) < min(n, len(paths)):
+        return _linspace()
+    c = np.stack(centers)
+    sel = [int(np.argmax(np.linalg.norm(c - c.mean(0), axis=1)))]
+    d = np.linalg.norm(c - c[sel[0]], axis=1)
+    while len(sel) < min(n, len(c)):
+        i = int(np.argmax(d))
+        sel.append(i)
+        d = np.minimum(d, np.linalg.norm(c - c[i], axis=1))
+    return sorted((by_name[names[i]] for i in sel), key=lambda p: p.name), "pose_fps"
+
 image = (
     modal.Image.debian_slim(python_version="3.10")
     .apt_install("git", "libgl1", "libglib2.0-0")
@@ -112,8 +156,12 @@ class _FakeRequest:
     volumes={"/data": jobs_volume, "/models": models_volume},
     secrets=[modal.Secret.from_name("huggingface")],
 )
-def run_refine_test(job_id: str, n_frames: int, seed: int, mesh_simplify: float = 0.95,
+def run_refine_test(job_id: str, n_frames: int, seed: int, mesh_simplify: float = 0.0,
                      ss_refine: str = "No", ss_lr: float = 1e-1, ss_start_t: float = 0.5) -> dict:
+    # mesh_simplify default 0.0, NOT the UI's 0.95: that parameter means
+    # "remove this fraction of faces" (bug #10 in
+    # VGGT-RECONVIAGEN-HYBRID-PIPELINE.md) — 0.95 silently deletes 95% of the
+    # geometry this test exists to evaluate.
     import os
     import sys
     import time
@@ -149,8 +197,7 @@ def run_refine_test(job_id: str, n_frames: int, seed: int, mesh_simplify: float 
     job_dir = Path("/data/jobs") / job_id
     frames_dir = job_dir / "selected_frames" / "normalized"
     paths = sorted(p for p in frames_dir.iterdir() if p.suffix.lower() == ".jpg")
-    idx = np.linspace(0, len(paths) - 1, min(n_frames, len(paths))).round().astype(int)
-    paths = [paths[i] for i in sorted(set(idx))]
+    paths, frame_selection = select_frames_pose_aware(job_dir, paths, n_frames)
     # PIL Images WITH an alpha channel, pre-background-removed via
     # pipeline.preprocess_image() — confirmed via the real vggt/utils/load_fn.py
     # source: load_and_preprocess_images() does `img = img[0]` (so each
@@ -189,6 +236,8 @@ def run_refine_test(job_id: str, n_frames: int, seed: int, mesh_simplify: float 
 
     return {
         "job_id": job_id, "n_frames": len(paths), "run_s": round(run_s, 1),
+        "frame_selection": frame_selection,
+        "frames": [p.name for p in paths],
         "peak_vram_gb": round(peak_vram_gb, 2),
         "glb_bytes": Path(glb_path).read_bytes(),
     }
@@ -196,7 +245,7 @@ def run_refine_test(job_id: str, n_frames: int, seed: int, mesh_simplify: float 
 
 @app.local_entrypoint()
 def main(job_id: str = "phoenix01", n_frames: int = 16, seed: int = 0,
-         mesh_simplify: float = 0.95, ss_refine: str = "No", ss_lr: float = 1e-1,
+         mesh_simplify: float = 0.0, ss_refine: str = "No", ss_lr: float = 1e-1,
          ss_start_t: float = 0.5, tag: str = ""):
     result = run_refine_test.remote(job_id, n_frames, seed, mesh_simplify, ss_refine, ss_lr, ss_start_t)
     suffix = f"-{tag}" if tag else ""
