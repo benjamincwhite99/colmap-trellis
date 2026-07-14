@@ -2,6 +2,16 @@
 
 Research and product-direction memo, July 2026.
 
+**Status, 2026-07-14**: the "constrained hybrid" (this memo's Path C) has now
+been substantially attempted — see `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`
+(initial build), `UPGRADES.md` and `SESSION-2026-07-14-TRANSFER-UPGRADES.md`
+(detail-transfer fixes), and `STAGE-2-UPGRADES.md` (what's next, including
+production-readiness gaps). The full 15-30-object structured-light benchmark
+this memo calls for has not been run — everything so far is single/few-object
+validation (phoenix01, img1929). Treat the strategic framework and risk list
+below as still current; treat the specific proposed architecture/experiment
+as partially executed, not hypothetical.
+
 ## Executive conclusion
 
 Using a learned 3D prior is a smart response to the current pipeline's poor surface geometry. COLMAP and dense multi-view stereo reconstruct what can be supported by photometric correspondence; on weakly textured, reflective, blurred, or poorly covered regions, that often means bumps, holes, noisy topology, or no surface at all. TRELLIS can instead infer a plausible continuous surface from its training prior.

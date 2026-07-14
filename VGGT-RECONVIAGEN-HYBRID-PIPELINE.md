@@ -278,25 +278,35 @@ confirmed correct alignment on both objects.
 
 ## Everything still open / future upgrades
 
-Roughly in order of what's actually worth doing next:
+Roughly in order of what's actually worth doing next. **Status update
+2026-07-14**: items 1 and 3 below are done — see
+`SESSION-2026-07-14-TRANSFER-UPGRADES.md` (item 1) and
+`SESSION-2026-07-12-SM120-WIFI-FIX.md` (item 3). Item 5's priority went up,
+not down, once item 1's sibling work fixed the *rigid* half of registration
+and exposed a bigger *non-rigid* problem underneath. Further ideas beyond
+this list — including some outside the detail-transfer mechanism entirely
+(photometric refinement, an automatic quality gate, capture-protocol changes,
+SfM front-end upgrades) — are in `STAGE-2-UPGRADES.md`.
 
-1. **Watertight repair on the ReconViaGen-family outputs.** Every one of them except
-   the very first base phoenix run is not watertight. The existing repair ladder
-   (`trimesh.repair.fill_holes` → guarded `pymeshfix` → `fix_normals`, already proven
-   in both `reconstruction_pipeline.py`'s `fill_holes` stage and `vggt_mesh_export.py`'s
-   `_seal_mesh_vggt`) should be directly reusable — same pattern, third standalone copy.
+1. ~~**Watertight repair on the ReconViaGen-family outputs.**~~ **Done
+   2026-07-14** for outputs that go through `colmap_detail_transfer.py`
+   (`--seal`, default on, calls `_seal_mesh_vggt` with `taubin_iters=0` —
+   repair only, no smoothing, since smoothing here would erase transferred
+   detail). Not yet wired for ReconViaGen base-generation output that skips
+   the transfer step entirely — still a small gap if that path ever ships
+   on its own.
 2. **Metric scale calibration.** Nothing in the ReconViaGen/hybrid path is in real
    mm — `vggt_scale.py`'s two-point calibration mechanism exists but was built for
    the VGGT+TSDF path and never wired up here. Same math would apply directly (pick
-   two points, know the real distance, scale the mesh).
-3. **Re-run COLMAP at `print` tier instead of `preview`** (both reference jobs used
-   `preview`: 1000px dense_max, Poisson depth 9). `TIERS["print"]` already exists in
-   `reconstruction_pipeline.py` specifically for STL-quality geometry (1600px dense_max,
-   Poisson depth 10) — a denser, better-resolved COLMAP source would directly improve
-   what the hybrid transfer has to pull from. This is the only remaining lever that
-   adds genuinely new information rather than reprocessing what already exists. Costs
-   a real ~40-minute COLMAP run, but can run in parallel with anything else since it's
-   an independent Modal job.
+   two points, know the real distance, scale the mesh). Still open — see
+   `STAGE-2-UPGRADES.md` item 4 for a marker-based alternative that removes the
+   manual-picking step.
+3. ~~**Re-run COLMAP at `print` tier instead of `preview`**~~ **Done** —
+   confirmed in `SESSION-2026-07-12-SM120-WIFI-FIX.md`: `detail_moved_frac`
+   went from ~0.46 (preview-tier) to 0.611 (print-tier) under the *old*
+   (pre-2026-07-14) transfer code. Every 2026-07-14 measurement was already
+   run against this same print-tier source — this lever is folded into the
+   current baseline; re-running it again adds nothing further.
 4. **Multi-seed ensemble + automatic selection using COLMAP as a quality gate.**
    ReconViaGen has real, confirmed seed-to-seed shape variance (seed 0 vs seed 1
    produced genuinely different poses/interpretations on the same input). Generating
@@ -304,25 +314,34 @@ Roughly in order of what's actually worth doing next:
    ICP residual / highest correspondence coverage) would use measured data to reject
    bad generative interpretations automatically — closer to the "reliable automatic
    rejection of bad generations" criterion the original `colmap-trellis/README.md`
-   memo set as a production-readiness bar, rather than just a detail boost.
-5. **Non-rigid refinement of the hybrid transfer.** Current approach is rigid
-   (PCA+ICP) alignment followed by a per-vertex nearest-surface nudge with a hard
-   cap. A proper non-rigid registration (e.g. coherent point drift, or ICP with local
-   deformation) could pull much more of the mesh toward the true measured surface
-   without the "small cap = low coverage, wide cap = artifacts" tradeoff seen in the
-   cap-width experiment above. Bigger engineering lift, not attempted.
+   memo set as a production-readiness bar, rather than just a detail boost. Still
+   open — see `STAGE-2-UPGRADES.md` item 2 for a sharper version (held-out
+   silhouette IoU instead of ICP residual alone).
+5. **Non-rigid refinement of the hybrid transfer — priority raised 2026-07-14.**
+   Current approach is rigid (PCA + scale-estimating ICP, since 2026-07-14)
+   alignment followed by a per-vertex nearest-surface nudge with a hard cap.
+   The 2026-07-14 session fixed the *rigid* half of this (a real 4% scale
+   error was found and corrected) and, with that fixed, measured that ~21% of
+   vertices still fail the correspondence gate specifically because the
+   source and target surfaces disagree in shape, not alignment (a normal-
+   compatibility test rejects far-side/thin-feature matches a purely
+   geometric distance test can't catch). Non-rigid registration is now the
+   single largest remaining lever on transfer coverage — see
+   `STAGE-2-UPGRADES.md` item 3.
 6. **Resolve the `Stable-X/vggt-object-v0-1` license** directly with the Stable-X
    team before any commercial use of ReconViaGen-derived output — currently a real,
-   open gap, not a formality.
+   open gap, not a formality. Still unresolved as of 2026-07-14.
 7. **Extend `app_fine.py`'s refinement path with a real correspondence-quality
    metric**, now that the exception-swallowing bug is patched (`traceback.print_exc()`
    sed patch in `reconviagen_refine_test_modal.py`) — could report *how well* the
    MASt3R/PnP registration actually did per-frame, not just whether it crashed.
+   Still open.
 8. **VGGT+TSDF path (Part 1) mask fix was never finished** — Path B1's own
    `vggt_worker.py` still runs mask-free (see bug #3 above). If that path is revisited
    independently of ReconViaGen, the same square-pad mask-warping fix already proven
    working in this session (`warp_mask_through_square_pad` in `vggt_cameras.py`) should
-   be reused there too.
+   be reused there too. Still open; unaffected by 2026-07-14's work (that session was
+   entirely in the ReconViaGen+transfer path, not Path B1).
 
 ## File inventory (everything created this session)
 

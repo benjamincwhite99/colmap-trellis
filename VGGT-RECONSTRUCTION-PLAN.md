@@ -5,6 +5,22 @@ Grounded in the actual state of this repo as of 2026-07-10, and in the real
 on the `main` branch — see citations inline). This is Path B1 (VGGT + Open3D
 TSDF). Path B2 is evaluated in Phase 8 and rejected for now.
 
+**Status note, added 2026-07-14**: this plan was written before implementation
+and was largely built as described in `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`
+Part 1 — but real values measured while running it on Modal differ from what's
+proposed below in ways that matter if you're reading this for *current
+defaults* rather than historical design reasoning. Confidence filtering ended
+up `mode="absolute"` at threshold `5.0` (not `"percentile"` at `60`, Phase 3's
+proposed default) — VGGT's confidence has a hard floor at exactly 1.0 covering
+most pixels in every real frame, making a percentile cutoff a silent no-op
+against that distribution. `min_valid_ratio` ended up `0.03` (not `0.15`) —
+real per-frame high-confidence coverage runs 3.7-17.4%, so `0.15` rejected
+9/10 real frames as "bad" when that's the normal case at this threshold.
+Current live defaults are in `vggt_confidence.py`'s `ConfidenceConfig` and
+`vggt_fusion.py`'s `VGGT_DEFAULTS`, not here. The camera-convention reasoning,
+VRAM-sizing methodology, and Phase 8 B1-vs-B2 comparison below are still
+accurate and worth reading for the *why*; just not for *what number to use*.
+
 ## Corrections to the brief before you build anything
 
 1. **There is no existing TRELLIS worker.** `colmap-trellis/` is a separate,

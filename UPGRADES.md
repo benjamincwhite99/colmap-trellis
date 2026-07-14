@@ -7,6 +7,18 @@ attack the detail ceiling from a different mechanism entirely. Four proposed, on
 which turned out to already be tried and rejected — corrected below rather than
 re-proposed, since re-running a documented dead end would waste real GPU time.
 
+**Status, 2026-07-14**: none of items 1-3 below (point-cloud conditioning,
+shape-from-shading, tiling) have been attempted — still fully open, still
+valid as written. Separately, `SESSION-2026-07-14-TRANSFER-UPGRADES.md` fixed
+several real bugs in the *existing* detail-transfer mechanism (registration
+scale, source/target decoupling, filtering) — a third category this doc's
+original framing didn't anticipate ("more of the same levers, fixed rather
+than tuned harder"). `STAGE-2-UPGRADES.md` covers what's next after that fix,
+including one idea adjacent to but distinct from this doc's shape-from-shading
+proposal (non-rigid alignment). Read all three docs together before picking a
+next direction, so effort isn't spent re-deriving something another doc
+already covers.
+
 ---
 
 ## 0. Correction before anything else: monocular depth-residual recovery is a closed question, not an open one

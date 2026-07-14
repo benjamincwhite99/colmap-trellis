@@ -183,11 +183,15 @@ on the Desktop for quick access. `colmap-trellis/outputs/` and
 `colmap-trellis/__pycache__/` are gitignored (see `.gitignore`) — they're
 local scratch, not something to track here.
 
-## Still open (unchanged from `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`)
+## Still open (status as of 2026-07-14, see `SESSION-2026-07-14-TRANSFER-UPGRADES.md`)
 
-Nothing in this session's fixes touched the substantive open items from the
-prior doc — watertight repair on non-phoenix ReconViaGen outputs, metric
-scale calibration, multi-seed ensemble + automatic COLMAP-based rejection,
-non-rigid refinement of the hybrid transfer, and the still-unresolved
-`Stable-X/vggt-object-v0-1` commercial licensing question. All still apply
-unchanged.
+At the time this session ran (2026-07-12), nothing here touched the
+substantive open items from `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`. Since
+then: watertight repair on hybrid-transfer outputs is done (2026-07-14,
+`colmap_detail_transfer.py --seal`), and this session's own print-tier
+re-run (the TL;DR above) turned out to be the last free win on that lever —
+its coverage numbers are folded into the 2026-07-14 baseline, no need to
+repeat it. Metric scale calibration, multi-seed/automatic-rejection,
+non-rigid refinement, and the `Stable-X/vggt-object-v0-1` licensing question
+are all still open — see `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`'s updated
+open-items list and `STAGE-2-UPGRADES.md` for what's next.

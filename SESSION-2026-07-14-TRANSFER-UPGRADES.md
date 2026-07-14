@@ -130,3 +130,7 @@ and the clay comparison sheet (`phoenix01-hybrid-v3-compare.png`).
   generative-vs-measured disagreement is now the dominant coverage limiter
   (the ~21% far-side/in-between matches).
 - Licensing status of `Stable-X/vggt-object-v0-1` unchanged (still unresolved).
+- See `STAGE-2-UPGRADES.md` for what's next beyond this transfer mechanism
+  entirely — photometric refinement (OpenMVS RefineMesh), an automatic
+  quality/rejection gate, non-rigid alignment (the item above, expanded), and
+  capture-protocol changes.
