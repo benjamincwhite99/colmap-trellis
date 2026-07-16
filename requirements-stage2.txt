@@ -1,0 +1,10 @@
+# Core Stage 2 evaluation/fitting dependencies. External research backends use
+# isolated images and are intentionally not installed into the production worker.
+numpy==1.26.4
+scipy==1.17.1
+trimesh==4.12.2
+open3d==0.18.0
+opencv-python-headless==4.10.0.84
+pillow==12.3.0
+pycolmap==4.1.0
+scikit-image==0.24.0

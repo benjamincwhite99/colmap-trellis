@@ -1,11 +1,34 @@
 # COLMAP + TRELLIS for Printable Smartphone Scans
 
+**Current status, 2026-07-15:** the constrained-hybrid work includes a shared
+Stage 2 package, a completed classical Phoenix candidate, and a fresh-video
+fast candidate using sparse COLMAP cameras, DA3, VGGT, locality-gated CUMVS,
+and an authoritative uniform 256 binary SDF. The fast customer path completed
+in 5:16, but the full detail-quality pass showed that the SDF carrier is the
+dominant visible terrace/detail ceiling. Taubin smoothing, bounded VGGT and
+CUMVS fits, direct Poisson from the open VGGT envelope, and guarded OpenMVS
+RefineMesh did not restore HQ geometry. Preserve this path as a fast coarse
+fallback/research branch, not the current HQ target.
+
+The next quality-first implementation is `masked_colmap_hq`: full images for
+COLMAP camera solving, native masked object crops for dense MVS, native masked
+fusion, and the existing Poisson/repair path with no uniform SDF authority. No
+new backend is part of the first implementation. Read
+[`STAGE2-STATUS-2026-07-15.md`](docs/stage2/STAGE2-STATUS-2026-07-15.md),
+[`MASKED-COLMAP-HQ-IMPLEMENTATION.md`](docs/plans/MASKED-COLMAP-HQ-IMPLEMENTATION.md),
+[`HQ-500K-RECOVERY.md`](docs/recovery/HQ-500K-RECOVERY.md), and
+[`STAGE2-NEXT-STEPS.md`](docs/stage2/STAGE2-NEXT-STEPS.md) before using this older strategy
+memo. The full 15-30-object structured-light benchmark is still outstanding.
+
 Research and product-direction memo, July 2026.
 
-**Status, 2026-07-14**: the "constrained hybrid" (this memo's Path C) has now
-been substantially attempted — see `VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`
-(initial build), `UPGRADES.md` and `SESSION-2026-07-14-TRANSFER-UPGRADES.md`
-(detail-transfer fixes), and `STAGE-2-UPGRADES.md` (what's next, including
+**Superseded status, 2026-07-14**: the "constrained hybrid" (this memo's Path C) has now
+been substantially attempted — see
+[`VGGT-RECONVIAGEN-HYBRID-PIPELINE.md`](docs/plans/VGGT-RECONVIAGEN-HYBRID-PIPELINE.md)
+(initial build), [`UPGRADES.md`](docs/research/UPGRADES.md) and
+[`SESSION-2026-07-14-TRANSFER-UPGRADES.md`](docs/sessions/2026-07/SESSION-2026-07-14-TRANSFER-UPGRADES.md)
+(detail-transfer fixes), and [`STAGE-2-UPGRADES.md`](docs/research/STAGE-2-UPGRADES.md)
+(what's next, including
 production-readiness gaps). The full 15-30-object structured-light benchmark
 this memo calls for has not been run — everything so far is single/few-object
 validation (phoenix01, img1929). Treat the strategic framework and risk list

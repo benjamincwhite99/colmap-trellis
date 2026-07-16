@@ -42,7 +42,7 @@ models_volume = modal.Volume.from_name("reconviagen-models", create_if_missing=T
 RECONVIAGEN_COMMIT = "f6720923260927333e22761fa722144d214733d9"  # see reconviagen_test_modal.py
 
 
-def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
+def _legacy_select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
     """Deliberate copy of reconviagen_test_modal.py's helper (same standalone-
     copies pattern as the rest of this repo — Modal serializes each driver
     module independently). See that file for the rationale: FPS on solved
@@ -84,6 +84,9 @@ def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
         sel.append(i)
         d = np.minimum(d, np.linalg.norm(c - c[i], axis=1))
     return sorted((by_name[names[i]] for i in sel), key=lambda p: p.name), "pose_fps"
+
+
+from stage2.frame_selection import select_frames_pose_aware
 
 image = (
     modal.Image.debian_slim(python_version="3.10")
@@ -140,6 +143,7 @@ image = (
                        "/root/reconviagen/wheels/vggt:/root/reconviagen/wheels/dust3r"),
         "SPCONV_ALGO": "native",
     })
+    .add_local_dir("stage2", remote_path="/root/stage2")
 )
 
 

@@ -88,7 +88,8 @@ def _median_filter_offsets(s, tris, n_pass: int = 1):
 
 def _transfer_detail(mesh, src, cap_frac: float = 0.005, dist_mult: float = 2.0,
                      normal_cos: float = 0.5, median_passes: int = 1,
-                     smooth_passes: int = 0, feather_passes: int = 4) -> dict:
+                     smooth_passes: int = 0, feather_passes: int = 4,
+                     source_vertex_confidence: np.ndarray | None = None) -> dict:
     """Displace each target vertex along its own normal to the nearest true
     surface point on src (same core mechanism as reconstruction_pipeline.py's
     _transfer_highpoly_detail), with two additional correspondence gates:
@@ -116,6 +117,14 @@ def _transfer_detail(mesh, src, cap_frac: float = 0.005, dist_mult: float = 2.0,
 
     src.compute_triangle_normals()
     src_n = np.asarray(src.triangle_normals)[prim]
+    if source_vertex_confidence is not None:
+        source_vertex_confidence = np.asarray(source_vertex_confidence, dtype=float)
+        if source_vertex_confidence.shape != (len(src.vertices),):
+            raise ValueError("source confidence must have one value per detail-source vertex")
+        src_tri = np.asarray(src.triangles)
+        data_weight = np.clip(source_vertex_confidence[src_tri].mean(axis=1)[prim], 0.0, 1.0)
+    else:
+        data_weight = np.ones(len(v), dtype=float)
 
     delta = closest - v
     s = np.einsum("ij,ij->i", delta, n)   # signed along-normal offset
@@ -133,7 +142,7 @@ def _transfer_detail(mesh, src, cap_frac: float = 0.005, dist_mult: float = 2.0,
     reject_frac = {"offset_cap": float((np.abs(s) > cap).mean()),
                    "dist": float((dist > dist_mult * cap).mean()),
                    "normal": float((ndot < normal_cos).mean())}
-    s = np.where(ok, s, 0.0)
+    s = np.where(ok, s * data_weight, 0.0)
     if median_passes > 0:
         s = _median_filter_offsets(s, tris, median_passes)
     if feather_passes > 0:
@@ -149,6 +158,9 @@ def _transfer_detail(mesh, src, cap_frac: float = 0.005, dist_mult: float = 2.0,
         s = s * np.clip(w, 0.0, 1.0)
     if smooth_passes > 0:
         s = _smooth_offsets(s, tris, smooth_passes)
+    # Filtering may only attenuate accepted evidence; it must never spread an
+    # offset into a vertex that failed a hard geometry/normal gate.
+    s = np.where(ok, s, 0.0)
     mesh.vertices = o3d.utility.Vector3dVector(v + s[:, None] * n)
 
     # Post-transfer residual: how far the displaced surface still sits from
@@ -164,8 +176,10 @@ def _transfer_detail(mesh, src, cap_frac: float = 0.005, dist_mult: float = 2.0,
             "post_residual_p50_frac": float(np.quantile(post, 0.50) / diag) if ok.any() else None,
             "post_residual_p95_frac": float(np.quantile(post, 0.95) / diag) if ok.any() else None,
             "cap_frac": cap_frac, "dist_mult": dist_mult, "normal_cos": normal_cos,
-            "median_passes": median_passes, "smooth_passes": smooth_passes,
-            "feather_passes": feather_passes}
+             "median_passes": median_passes, "smooth_passes": smooth_passes,
+             "feather_passes": feather_passes,
+             "confidence_weighted": source_vertex_confidence is not None,
+             "confidence_mean": float(data_weight.mean())}
 
 
 # --------------------------------------------------------------------------- #
@@ -303,12 +317,27 @@ def align_and_transfer(reconviagen_path: Path, colmap_path: Path, out_path: Path
                        cap_frac: float = 0.005, dist_mult: float = 2.0,
                        normal_cos: float = 0.5, median_passes: int = 1,
                        smooth_passes: int = 0, feather_passes: int = 4,
-                       seal: bool = True, icp_scale: bool = True) -> dict:
+                       seal: bool = True, icp_scale: bool = True,
+                       source_vertex_confidence: np.ndarray | None = None,
+                       registration_mode: str = "robust") -> dict:
     target = _load_o3d(reconviagen_path)   # ReconViaGen mesh — stays in its own frame
     detail_src = _load_o3d(colmap_path)    # full-res measured detail source
     align_mesh = _load_o3d(align_path) if align_path else detail_src
 
-    T_total, stats = _register(align_mesh, target, icp_scale=icp_scale)
+    if registration_mode == "robust":
+        from stage2.registration import register_similarity
+        registration = register_similarity(
+            np.asarray(align_mesh.vertices), np.asarray(align_mesh.triangles),
+            np.asarray(target.vertices), np.asarray(target.triangles))
+        if registration.ambiguous:
+            raise RuntimeError("robust registration is ambiguous; refusing to transfer detail")
+        T_total = np.asarray(registration.transform.matrix)
+        stats = {"registration": registration.diagnostics,
+                 "transform": registration.transform.to_dict()}
+    elif registration_mode == "legacy":
+        T_total, stats = _register(align_mesh, target, icp_scale=icp_scale)
+    else:
+        raise ValueError(f"unknown registration mode: {registration_mode}")
 
     detail_src.transform(T_total)
 
@@ -323,7 +352,8 @@ def align_and_transfer(reconviagen_path: Path, colmap_path: Path, out_path: Path
                                   dist_mult=dist_mult, normal_cos=normal_cos,
                                   median_passes=median_passes,
                                   smooth_passes=smooth_passes,
-                                  feather_passes=feather_passes))
+                                  feather_passes=feather_passes,
+                                  source_vertex_confidence=source_vertex_confidence))
 
     tm = trimesh.Trimesh(np.asarray(result.vertices), np.asarray(result.triangles),
                          process=False)
@@ -373,11 +403,21 @@ if __name__ == "__main__":
     ap.add_argument("--no-seal", action="store_true")
     ap.add_argument("--no-icp-scale", action="store_true",
                     help="disable scale estimation in the first ICP stage (ablation)")
+    ap.add_argument("--registration-mode", choices=["robust", "legacy"], default="robust")
+    ap.add_argument("--confidence-npz", type=Path, default=None,
+                    help="SurfaceEvidence NPZ with sample_ids matching detail-source vertices")
     a = ap.parse_args()
+    confidence = None
+    if a.confidence_npz:
+        from stage2.contracts import SurfaceEvidence
+        evidence = SurfaceEvidence.from_npz(a.confidence_npz,
+                                            expected_sample_ids=range(len(_load_o3d(a.colmap_mesh).vertices)))
+        confidence = evidence.confidence
     result_stats = align_and_transfer(
         a.reconviagen_mesh, a.colmap_mesh, a.out_stl, align_path=a.align_mesh,
         subdivide=a.subdivide, cap_frac=a.cap_frac, dist_mult=a.dist_mult,
         normal_cos=a.normal_cos, median_passes=a.median_passes,
         smooth_passes=a.smooth_passes, feather_passes=a.feather_passes,
-        seal=not a.no_seal, icp_scale=not a.no_icp_scale)
+        seal=not a.no_seal, icp_scale=not a.no_icp_scale,
+        source_vertex_confidence=confidence, registration_mode=a.registration_mode)
     print(json.dumps(result_stats, indent=2, default=float))

@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 outputs/
+weights/
+jobs-setup/
+.pytest_cache/
+.pytest-tmp/
+.ruff_cache/
+.venv/
+.DS_Store

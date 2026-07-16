@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/colmap-trellis/stage2-benchmark-catalog.schema.json",
+  "title": "Stage 2 benchmark catalog",
+  "type": "object",
+  "required": ["schema_version", "objects"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "objects": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["id", "categories", "customer_input", "video", "ground_truth"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "categories": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "customer_input": {"const": "ordinary_phone_video"},
+          "video": {"type": "string", "minLength": 1},
+          "ground_truth": {
+            "type": "object",
+            "required": ["geometry", "scale_record"],
+            "properties": {
+              "geometry": {"type": "string", "minLength": 1},
+              "scale_record": {"type": "string", "minLength": 1}
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
