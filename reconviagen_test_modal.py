@@ -35,7 +35,7 @@ jobs_volume = modal.Volume.from_name("photo3d-jobs", create_if_missing=False)
 models_volume = modal.Volume.from_name("reconviagen-models", create_if_missing=True)
 
 
-def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
+def _legacy_select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
     """Pick n conditioning frames by farthest-point sampling on the job's own
     solved COLMAP camera centers (sfm/sparse/0_txt/images.txt, already on the
     volume for every job that ran the COLMAP pipeline) instead of evenly-
@@ -86,6 +86,11 @@ def select_frames_pose_aware(job_dir: Path, paths: list, n: int) -> tuple:
         d = np.minimum(d, np.linalg.norm(c - c[i], axis=1))
     return sorted((by_name[names[i]] for i in sel), key=lambda p: p.name), "pose_fps"
 
+
+# Shared implementation is bundled into the Modal image below.  Keep the
+# legacy helper temporarily for old pickled Modal functions, but do not call it.
+from stage2.frame_selection import select_frames_pose_aware
+
 # Pinned 2026-07-10 via `git ls-remote https://github.com/GAP-LAB-CUHK-SZ/ReconViaGen.git HEAD`
 RECONVIAGEN_COMMIT = "f6720923260927333e22761fa722144d214733d9"
 
@@ -134,6 +139,7 @@ image = (
          # on the path, since it's a nested copy of the vggt package.
          "PYTHONPATH": "/root/reconviagen:/root/reconviagen/wheels/vggt",
          "SPCONV_ALGO": "native"})
+    .add_local_dir("stage2", remote_path="/root/stage2")
 )
 
 

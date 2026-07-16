@@ -61,7 +61,13 @@ def _confidence_config_from_dict(cfg: dict) -> ConfidenceConfig:
     return ConfidenceConfig(
         mode=cfg.get("confidence_mode", "percentile"),
         percentile=cfg.get("confidence_percentile", 60.0),
+        absolute_threshold=cfg.get("confidence_threshold", 5.0),
+        per_frame_percentile=cfg.get("per_frame_percentile", True),
         min_valid_ratio=cfg.get("min_valid_ratio", 0.03),
+        min_depth=cfg.get("min_depth", 0.0),
+        max_depth=cfg.get("max_depth"),
+        erode_px=cfg.get("erode_px", 0),
+        use_existing_mask=cfg.get("use_existing_mask", True),
     )
 
 

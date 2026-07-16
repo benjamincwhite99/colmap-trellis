@@ -3,12 +3,35 @@
 Originally written 2026-07-14; reorganized and expanded 2026-07-15 after a
 code-level review of the current COLMAP -> ReconViaGen -> detail-transfer path.
 
+**Implementation update, 2026-07-15:** this file remains the broad roadmap,
+not the current-state ledger. Stage 2 contracts, orchestration, evidence/SDF
+modules, the classical candidate, and the DA3 -> CUMVS -> master-SDF fast
+candidate are now implemented. Phoenix runs proved the classical candidate is
+still the quality leader; the fast stack is runtime-viable but not ready for
+promotion. See `STAGE2-STATUS-2026-07-15.md`, `STAGE2-RUNBOOK.md`, and
+`STAGE2-NEXT-STEPS.md`. The presence of an adapter module does not mean its
+binary, checkpoint, license, or geometry contribution is qualified.
+
+**End-of-session quality decision, 2026-07-15:** the grain-source, CUMVS,
+carrier-fit, continuous-base, and OpenMVS RefineMesh ablations are complete.
+They show that the current fast path is exhausted at the uniform-256 binary-SDF
+representation boundary: safe post-processing improves numerical smoothness
+but cannot restore continuous measured relief. The immediate rank-1 build is
+now the planned `masked_colmap_hq` profile: full-frame SfM/BA, native masked
+object crops, COLMAP PatchMatch and native masked fusion, followed by the
+existing Poisson/repair/export path without SDF authority. This uses the same
+ordinary phone video and adds no backend. See
+`MASKED-COLMAP-HQ-IMPLEMENTATION.md`, `HQ-500K-RECOVERY.md`, and
+`STAGE2-NEXT-STEPS.md`. The longer research ranking below remains useful only
+after that measured baseline is tested.
+
 `SESSION-2026-07-14-TRANSFER-UPGRADES.md` fixed four real ways the first hybrid
 experiment discarded detail it had already measured: residual scale error,
 using a decimated detail source, insufficient target vertex density, and
 low-pass/outlier behavior in the transfer filter. Those are validated findings.
-Everything in this document is the next layer and remains a proposal until an
-A/B run proves it on real captures.
+The unqualified items in this document remain proposals until an A/B run proves
+them on real captures. Implemented items retain their roadmap rationale here,
+while their actual status and measurements live in the status document.
 
 The order below is deliberately **expected final STL geometry gain**, not ease,
 runtime, product readiness, or research novelty. A rejection gate can be vital

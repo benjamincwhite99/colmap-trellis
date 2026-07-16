@@ -1,36 +1,14 @@
-"""VGGT-track scale calibration — Phase 6 of VGGT-RECONSTRUCTION-PLAN.md.
+"""Metric-scale calibration shared by the learned and classical paths.
 
-Confirmed via repo inspection: no metric-scale-calibration logic exists
-anywhere in this codebase today. reconstruction_pipeline.py's
-_print_transform only rescales the arbitrary SfM/TSDF units so the mesh's
-longest bbox dimension equals a guessed params["target_size_mm"] (default
-100mm) — its own comment calls this "not metric scale... a roadmap item."
-This module is the first real implementation, not a refinement of one.
+Physical millimetres are produced only from a known distance between two
+picked mesh points. Without that evidence the result is explicitly normalized
+and its physical scale remains unknown.
 
     scale_factor = known_real_world_distance / reconstructed_distance
 
-Two methods, tagged in metadata/scale_calibration.json so every downstream
-report can tell a *measured* STL from a *guessed* one:
-  "two_point"            — Method A: two picked 3D points + a known real
-                            distance between them (e.g. a ruler laid in the
-                            capture, or a known dimension of the object).
-  "arbitrary_target_size" — Method B (current COLMAP-path behavior, unchanged):
-                            no measurement supplied, longest dimension is
-                            normalized to a guessed size.
-
-Integration point (Phase 6.3) — no change needed to _print_transform (which
-this module deliberately never imports or touches, consistent with "do not
-modify reconstruction_pipeline.py"): apply_scale_calibration() either scales
-the mesh in place and returns its new true longest-dimension-in-mm (for
-"two_point"), or returns the guessed target unchanged (for
-"arbitrary_target_size"). The caller (vggt_worker.py) passes that returned
-value as params["target_size_mm"] into whatever print-transform step it
-uses — the rescale there becomes a no-op (scale ~= 1.0) when a real
-measurement was already applied.
-
-Method C (ArUco/fiducial marker, documented not built): no capture on disk
-today includes a marker in frame, so there's nothing to test it against yet.
-Revisit once a capture guideline asks users to include one.
+New records use ``known_dimension`` or ``normalized_unknown``. Legacy
+``two_point`` and ``arbitrary_target_size`` records remain readable so old jobs
+can be replayed, but new unknown-scale records never claim millimetres.
 """
 
 import json
@@ -53,7 +31,7 @@ def write_scale_calibration_two_point(job_dir: Path, point_a, point_b, known_dis
     reconstructed_distance = float(np.linalg.norm(point_a - point_b))
     scale_factor = compute_scale(point_a, point_b, known_distance_mm)
     record = {
-        "method": "two_point",
+        "method": "known_dimension",
         "point_a": point_a.tolist(),
         "point_b": point_b.tolist(),
         "known_distance_mm": known_distance_mm,
@@ -64,10 +42,17 @@ def write_scale_calibration_two_point(job_dir: Path, point_a, point_b, known_dis
     return record
 
 
-def write_scale_calibration_arbitrary(job_dir: Path, target_size_mm: float = 100.0) -> dict:
-    record = {"method": "arbitrary_target_size", "target_size_mm": target_size_mm}
+def write_scale_calibration_unknown(job_dir: Path) -> dict:
+    """Record that physical scale is unobservable and normalize to one unit."""
+    record = {"method": "normalized_unknown", "physical_scale_known": False,
+              "normalization_longest_dimension": 1.0, "uncertainty_mm": None}
     _write_record(job_dir, record)
     return record
+
+
+def write_scale_calibration_arbitrary(job_dir: Path, target_size_mm: float = 100.0) -> dict:
+    """Backward-compatible name; the target is no longer treated as millimetres."""
+    return write_scale_calibration_unknown(job_dir)
 
 
 def _write_record(job_dir: Path, record: dict) -> None:
@@ -80,17 +65,18 @@ def apply_scale_calibration(mesh, calibration: dict) -> float:
     """Apply a scale_calibration.json record to `mesh` (trimesh.Trimesh or
     open3d.geometry.TriangleMesh — both are handled, since this runs right
     after Phase 4's TSDF extraction, before that mesh has necessarily been
-    converted to trimesh by Phase 5's cleanup). Returns the value the caller
-    should pass as params["target_size_mm"] into its print-transform step:
+    converted to trimesh by Phase 5's cleanup). Returns the calibrated longest
+    dimension for the next placement step:
 
-    - "two_point": scales `mesh` in place by calibration["scale_factor"],
+    - "known_dimension"/legacy "two_point": scales `mesh` in place,
       then returns the mesh's own new longest dimension (now genuinely in
-      mm) — a print-transform's own rescale-to-target becomes a no-op.
-    - "arbitrary_target_size": does not touch `mesh`; returns the recorded
-      guessed target unchanged, exactly today's COLMAP-path behavior.
+      mm).
+    - "normalized_unknown": leaves physical units unknown and returns one.
+    - Legacy "arbitrary_target_size" records remain replayable as historical
+      metadata; no new record uses that mode.
     """
     method = calibration["method"]
-    if method == "two_point":
+    if method in {"known_dimension", "two_point"}:  # legacy two_point remains replayable
         s = calibration["scale_factor"]
         if hasattr(mesh, "apply_scale"):  # trimesh
             mesh.apply_scale(s)
@@ -100,7 +86,9 @@ def apply_scale_calibration(mesh, calibration: dict) -> float:
             v = np.asarray(mesh.vertices)
             extents = v.max(axis=0) - v.min(axis=0)
         return float(max(extents))
-    if method == "arbitrary_target_size":
+    if method == "normalized_unknown":
+        return float(calibration.get("normalization_longest_dimension", 1.0))
+    if method == "arbitrary_target_size":  # legacy records remain replayable
         return float(calibration["target_size_mm"])
     raise ValueError(f"unknown scale calibration method: {method!r}")
 

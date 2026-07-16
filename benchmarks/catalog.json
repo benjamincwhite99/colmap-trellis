@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "status": "template_requires_ground_truth",
+  "objects": [],
+  "required_categories": [
+    "flat_manufactured", "smooth_organic", "shallow_relief", "dent_asymmetry",
+    "thin_opening", "reflective", "textureless", "repeated_pattern", "familiar",
+    "unusual_handmade", "poor_capture"
+  ],
+  "notes": "Populate with 15-30 ordinary-phone-video captures and fixed structured-light ground-truth scale records before promotion."
+}
